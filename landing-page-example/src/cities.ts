@@ -83,18 +83,20 @@ export const cities = [
     copy: 'At the end of the continent, ice, wind and southern light move as one.',
     solar: 0.985,
     accent: '#bce7e9',
-    sky: '#111e29',
-    haze: '#254253',
-    wash: '#243843',
+    sky: '#101f35',
+    haze: '#244b63',
+    wash: '#263d52',
     sun: [0.91, -0.09, 0.19],
-    rim: '#86cfed',
-    light: '#ffd0c2',
+    rim: '#91d7f9',
+    light: '#edd5d0',
     earth: '#9bb8e0',
     exposure: 0.76,
     clouds: 0.86,
     night: 1.55,
   },
 ] as const
+
+export type CityName = (typeof cities)[number]['name']
 
 export const momentsPerCity = 5
 export const totalMoments = cities.length * momentsPerCity
@@ -103,4 +105,10 @@ export function locate(progress: number) {
   const position = Math.max(0, Math.min(1, progress)) * cities.length
   const city = Math.min(cities.length - 1, Math.floor(position))
   return { city, phase: position - city }
+}
+
+const landingPhases = [0.065, 0.128, 0.128, 0.115, 0.132] as const
+
+export function cityLanding(index: number) {
+  return (index + landingPhases[index]) / cities.length
 }

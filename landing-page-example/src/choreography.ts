@@ -94,7 +94,7 @@ function leaves(seed: number, palette: string[], petals = false) {
   geometry.setIndex(faces)
   geometry.computeVertexNormals()
   const count = petals ? 43 : 31
-  const leaves: { object: T.Mesh; origin: T.Vector3; tilt: number; angle: number }[] = []
+  const leaves: { object: T.Mesh; origin: T.Vector3; tilt: number; angle: number; size: number }[] = []
   for (let i = 0; i < count; i++) {
     const angle = i * 2.39996
     const radius = Math.sqrt(i / count)
@@ -106,14 +106,16 @@ function leaves(seed: number, palette: string[], petals = false) {
     const size = i < 6 ? 0.19 + random() * 0.22 : 0.031 + random() * 0.19
     object.scale.setScalar(size)
     object.rotation.set(random() * 2.4, random() * 2.2, angle)
-    leaves.push({ object, origin: object.position.clone(), tilt: object.rotation.y, angle })
+    leaves.push({ object, origin: object.position.clone(), tilt: object.rotation.y, angle, size })
     group.add(object)
   }
   animateDetail.set(group, (seconds) => {
-    for (const { object, origin, tilt, angle } of leaves) {
+    for (const { object, origin, tilt, angle, size } of leaves) {
       const drift = Math.sin(seconds * 0.61 + angle)
       object.position.x = origin.x + (drift - Math.sin(angle)) * 0.16
-      object.position.y = origin.y + Math.sin(seconds * 0.43) * Math.sin(angle * 0.83) * 0.21
+      const fall = T.MathUtils.euclideanModulo(origin.y + 1.23 - seconds * (petals ? 0.093 : 0.16), 2.46)
+      object.position.y = fall - 1.23 + drift * 0.065
+      object.scale.setScalar(size * T.MathUtils.smoothstep(Math.min(fall, 2.46 - fall), 0, 0.28))
       object.rotation.y = tilt + seconds * 0.22 + drift * 0.24
     }
   })
@@ -226,22 +228,6 @@ function bubbles() {
   return group
 }
 
-function minarets() {
-  const group = new T.Group()
-  const brass = finish('#c88b48', 0.59, 0.29, 0.17)
-  const light = finish('#e3b77a', 0.58, 0.27, 0.25)
-  for (const [x, height] of [[-0.66, 1.48], [0.07, 2.72], [0.73, 1.85]]) {
-    const profile = [[0.21, 0], [0.17, 0.06], [0.12, 0.18], [0.12, 0.6], [0.22, 0.63],
-      [0.23, 0.70], [0.13, 0.74], [0.12, 0.87], [0.14, 0.91], [0.028, 0.97], [0, 1.05]]
-    const body = new T.LatheGeometry(profile.map(([r, y]) => new T.Vector2(r, (y - 0.5) * height)), 8)
-    group.add(mesh(body, brass, x, 0, 0))
-    const ring = mesh(new T.TorusGeometry(0.229, 0.017, 6, 24), light, x, 0.18 * height, 0)
-    ring.rotation.x = Math.PI / 2
-    group.add(ring)
-  }
-  return group
-}
-
 function facets(seed: number, colors: string[], ice = false) {
   const group = new T.Group()
   const random = randomFrom(seed)
@@ -296,46 +282,6 @@ function lattice() {
   return group
 }
 
-function arches() {
-  const group = new T.Group()
-  const iron = thread('#d2b289', 0.63)
-  for (let i = 0; i < 9; i++) {
-    const spread = 0.39 + i * 0.067
-    const crown = 1.06 + i * 0.067
-    const depth = i * 0.091
-    const curve = new T.CatmullRomCurve3([
-      new T.Vector3(-spread, -0.9, depth), new T.Vector3(-spread, 0.22, depth),
-      new T.Vector3(-spread * 0.72, crown * 0.68, depth), new T.Vector3(0, crown, depth),
-      new T.Vector3(spread * 0.72, crown * 0.68, depth), new T.Vector3(spread, 0.22, depth),
-      new T.Vector3(spread, -0.9, depth),
-    ])
-    group.add(line(curve.getPoints(44), iron))
-  }
-  return group
-}
-
-function pyramid() {
-  const group = new T.Group()
-  const geometry = new T.ConeGeometry(1.06, 1.16, 4, 1)
-  const object = mesh(geometry, glass('#a5b8af', 0.28))
-  const wire = thread('#e3cba4', 0.59)
-  object.add(edges(geometry, wire))
-  for (let face = 0; face < 4; face++) {
-    const angle = face * Math.PI / 2
-    const a = new T.Vector3(Math.sin(angle) * 1.065, -0.58, Math.cos(angle) * 1.065)
-    const b = new T.Vector3(Math.sin(angle + Math.PI / 2) * 1.065, -0.58, Math.cos(angle + Math.PI / 2) * 1.065)
-    const tip = new T.Vector3(0, 0.581, 0)
-    for (let i = 1; i < 7; i++) {
-      const t = i / 7
-      object.add(line([a.clone().lerp(tip, t), b.clone().lerp(tip, t)], wire))
-      object.add(line([tip, a.clone().lerp(b, t)], wire))
-    }
-  }
-  object.rotation.y = 0.35
-  group.add(object)
-  return group
-}
-
 function fans() {
   const group = new T.Group()
   const brass = finish('#dc9e78', 0.62, 0.3, 0.2)
@@ -358,44 +304,11 @@ function fans() {
   return group
 }
 
-function windows() {
-  const group = new T.Group()
-  const random = randomFrom(67)
-  const metal = finish('#5a5169', 0.52, 0.28)
-  const light = new T.MeshBasicMaterial({ color: '#f5ad88' })
-  const windowGeometry = new T.BoxGeometry(0.021, 0.07, 0.012)
-  for (let i = 0; i < 11; i++) {
-    const height = 0.44 + random() * 1.58
-    const building = mesh(new T.BoxGeometry(0.14, height, 0.15), metal, (i - 5) * 0.23, height * 0.5 - 1, (random() - 0.5) * 0.5)
-    for (let n = 0; n < Math.floor(height / 0.12); n++) {
-      if (random() > 0.26) building.add(mesh(windowGeometry, light, n % 2 ? 0.035 : -0.035, -height / 2 + 0.08 + n * 0.12, 0.079))
-    }
-    group.add(building)
-  }
-  return group
-}
-
-function clock() {
-  const group = new T.Group()
-  const frame = finish('#d6a080', 0.64, 0.22, 0.17)
-  for (const radius of [0.66, 0.78]) group.add(mesh(new T.TorusGeometry(radius, 0.021, 8, 72), frame))
-  for (let i = 0; i < 60; i++) {
-    const angle = i / 60 * TAU
-    const axis = new T.Vector3(Math.sin(angle), Math.cos(angle), 0)
-    group.add(bar(axis.clone().multiplyScalar(i % 5 === 0 ? 0.55 : 0.602), axis.clone().multiplyScalar(0.626), i % 5 === 0 ? 0.016 : 0.006, frame, 4))
-  }
-  const pivot = new T.Vector3(0, 0, 0.043)
-  group.add(mesh(new T.SphereGeometry(0.055, 12, 8), frame, 0, 0, 0.055))
-  group.add(bar(pivot, new T.Vector3(-0.29, 0.34, 0.043), 0.018, frame))
-  group.add(bar(pivot, new T.Vector3(0.33, 0.18, 0.043), 0.023, frame))
-  return group
-}
-
-function flurries(seed: number, polar: boolean) {
+function flurries(seed: number, polar: boolean, spread = 1) {
   const group = new T.Group()
   const random = randomFrom(seed)
   const ice = finish(polar ? '#c5e5ec' : '#d4c8d8', 0.24, 0.39, 0.31)
-  const count = polar ? 75 : 43
+  const count = polar ? Math.round(80 * spread) : 47
   const volume = new T.InstancedMesh(new T.OctahedronGeometry(1), ice, count)
   volume.frustumCulled = false
   volume.instanceMatrix.setUsage(T.DynamicDrawUsage)
@@ -415,8 +328,8 @@ function flurries(seed: number, polar: boolean) {
       const across = polar ? T.MathUtils.euclideanModulo(x + 2.05 + displacement, 4.1) - 2.05 : x + drift * 0.13
       const down = polar ? y + drift * 0.17 : T.MathUtils.euclideanModulo(y + 1.25 - displacement, 2.5) - 1.25
       const edge = 1 - T.MathUtils.smoothstep(polar ? Math.abs(across) : Math.abs(down), polar ? 1.7 : 1.0, polar ? 2.05 : 1.25)
-      grain.position.set(across, down, z + drift * 0.18)
-      grain.scale.setScalar(radius * edge)
+      grain.position.set(across * spread, down * Math.sqrt(spread), z + drift * 0.18)
+      grain.scale.setScalar(radius * edge / Math.sqrt(spread))
       if (polar) grain.scale.x *= 1.65
       grain.rotation.set(angle + seconds * 0.33, angle * 0.83 + displacement, angle + seconds * 0.51)
       grain.updateMatrix()
@@ -430,25 +343,10 @@ function flurries(seed: number, polar: boolean) {
   return group
 }
 
-function snowDrift() {
-  const group = new T.Group()
-  const pale = glass('#abcfdf', 0.23)
-  const cold = finish('#a1bac9', 0.08, 0.76, 0.13)
-  const random = randomFrom(229)
-  for (let i = 0; i < 13; i++) {
-    const x = (random() - 0.5) * 2.4
-    const body = mesh(new T.IcosahedronGeometry(0.37 + random() * 0.28, 2), i > 3 ? pale : cold, x, Math.sin(x * 2) * 0.19 - i * 0.022, (random() - 0.5) * 0.8)
-    body.scale.set(1.7, 0.29 + random() * 0.35, 0.75)
-    body.rotation.z = 0.17 - random() * 0.32
-    group.add(body)
-  }
-  group.add(flurries(35, true))
-  return group
-}
-
 type Pose = readonly [x: number, y: number, depth: number, scale: number, pitch: number, yaw: number, roll: number]
 type Performer = {
   group: T.Group
+  slot: number
   materials: { material: T.Material; opacity: number; transparent: boolean }[]
   pose: number[]
   details: ((seconds: number) => void)[]
@@ -464,12 +362,14 @@ const poses: readonly Pose[] = [
   [-2.92, -1.31, 0.77, 0.60, -0.34, 0.33, -0.36],
 ]
 
-function assemble(rear: T.Scene, front: T.Scene, motifs: T.Group[]): Ensemble {
+function assemble(rear: T.Scene, front: T.Scene, motifs: (T.Group | null)[]): Ensemble {
   const backRoot = new T.Group()
   const frontRoot = new T.Group()
   rear.add(backRoot)
   front.add(frontRoot)
-  const performers = motifs.map((group, index) => {
+  // Preserve the original five pose slots when a landmark replaces a performer.
+  const performers = motifs.flatMap((group, index) => {
+    if (!group) return []
     const materials = new Set<T.Material>()
     const details: Performer['details'] = []
     group.traverse((object) => {
@@ -481,10 +381,10 @@ function assemble(rear: T.Scene, front: T.Scene, motifs: T.Group[]): Ensemble {
       }
     })
     const foreground = poses[index][2] > 0
-    return {
-      group, foreground, details, pose: [...poses[index]],
+    return [{
+      group, slot: index, foreground, details, pose: [...poses[index]],
       materials: Array.from(materials, (material) => ({ material, opacity: material.opacity, transparent: material.transparent })),
-    }
+    }]
   })
   return { rear: backRoot, front: frontRoot, performers }
 }
@@ -496,24 +396,27 @@ export function buildChoreography(rear: T.Scene, front: T.Scene) {
       leaves(27, ['#e99ba0', '#c66f87', '#f1b1af', '#ab526e'], true), needles(),
     ]),
     assemble(rear, front, [
-      bubbles(), lantern(false), minarets(), facets(87, ['#bd9867', '#815c45', '#ac7954']), sand(),
+      bubbles(), lantern(false), null, facets(87, ['#bd9867', '#815c45', '#ac7954']), sand(),
     ]),
     assemble(rear, front, [
-      lattice(), arches(), facets(115, ['#c1c9b8', '#dec79d', '#9b9d9f'], true),
-      leaves(98, ['#bb703e', '#d8a36d', '#7f453d', '#d98657']), pyramid(),
+      lattice(), null, facets(115, ['#c1c9b8', '#dec79d', '#9b9d9f'], true),
+      leaves(98, ['#bb703e', '#d8a36d', '#7f453d', '#d98657']), null,
     ]),
     assemble(rear, front, [
-      fans(), windows(), clock(), leaves(143, ['#cc775c', '#bb604f', '#7f4749']), flurries(154, false),
+      fans(), null, null, leaves(143, ['#cc775c', '#bb604f', '#7f4749']), flurries(154, false),
     ]),
     assemble(rear, front, [
       ribbons(['#79b9cd', '#a0dfd5', '#9779b5', '#9cc7ef'], true),
       facets(122, ['#9dcce0', '#7e9bb4', '#b5d6e9'], true),
-      snowDrift(), facets(174, ['#665964', '#444655', '#8b7d86']), flurries(114, true),
+      flurries(35, true), facets(174, ['#525e70', '#3e4c60', '#687484']), flurries(114, true),
     ]),
   ]
 
+  const polarWind = flurries(660, true, 2.64)
+  polarWind.position.set(0.18, 0.80, -4)
+  ensembles[4].rear.add(polarWind)
+
   let previousCity = -1
-  let appearance = 1
   return (city: number, phase: number, seconds: number, dt: number, aspect: number, reduced: boolean) => {
     const changed = city !== previousCity
     if (changed) {
@@ -521,7 +424,6 @@ export function buildChoreography(rear: T.Scene, front: T.Scene) {
         ensemble.rear.visible = index === city
         ensemble.front.visible = index === city
       }
-      appearance = previousCity === -1 || reduced ? 1 : 0
       previousCity = city
     }
     const ensemble = ensembles[city]
@@ -531,10 +433,17 @@ export function buildChoreography(rear: T.Scene, front: T.Scene) {
     const mix = reduced ? 0 : T.MathUtils.smootherstep(score - step, 0, 1)
     const response = changed || reduced ? 1 : 1 - Math.exp(-dt * 7.4)
     const spread = T.MathUtils.clamp((aspect - 0.48) / 1.07, 0, 1)
-    const departure = city === ensembles.length - 1 ? 1 : 1 - T.MathUtils.smootherstep(phase, 0.92, 1)
-    appearance = reduced ? 1 : T.MathUtils.damp(appearance, departure, 10, dt)
+    const time = reduced ? 0 : seconds
+    const arrival = city === 0 ? 1 : T.MathUtils.smootherstep(phase, 0, 0.14)
+    const departure = city === ensembles.length - 1 ? 1 : 1 - T.MathUtils.smootherstep(phase, 0.85, 0.985)
+    const appearance = reduced ? 1 : arrival * departure
+    if (city === 4) {
+      polarWind.scale.setScalar(0.94 * (0.66 + spread * 0.34) * appearance)
+      animateDetail.get(polarWind)?.(time * 0.75)
+    }
 
-    for (const [index, performer] of ensemble.performers.entries()) {
+    for (const performer of ensemble.performers) {
+      const index = performer.slot
       const fromSlot = (index - step + momentsPerCity) % momentsPerCity
       const toSlot = (index - next + momentsPerCity) % momentsPerCity
       const from = poses[fromSlot]
@@ -543,7 +452,10 @@ export function buildChoreography(rear: T.Scene, front: T.Scene) {
         performer.pose[k] = T.MathUtils.lerp(performer.pose[k], T.MathUtils.lerp(from[k], to[k], mix), response)
       }
       const [x, y, z, size, pitch, yaw, roll] = performer.pose
-      const time = reduced ? 0 : seconds
+      const snow = T.MathUtils.smootherstep(phase, 0.28, 0.88)
+      const season = city === 3 && index === 4 ? 0.06 + 0.94 * snow : city === 3 && index === 3 ? 1 - 0.79 * snow : 1
+      const accentScale = city === 2 && index === 2 ? 0.61 : city === 4 && index === 3 ? 0.49 : 1
+      const finishOpacity = appearance * season * (city === 2 && index === 2 ? 0.74 : 1)
       performer.details.forEach((animate) => animate(time))
       const drift = Math.sin(time * 0.47 + index * 1.9)
       const detail = Math.cos(time * 0.57 + index)
@@ -552,7 +464,7 @@ export function buildChoreography(rear: T.Scene, front: T.Scene) {
         y * (0.74 + spread * 0.26) + (1 - spread) * 0.22 + (reduced ? 0 : detail * 0.092),
         z + (reduced ? 0 : drift * 0.31),
       )
-      performer.group.scale.setScalar(size * (0.70 + spread * 0.3) * (0.94 + appearance * 0.06))
+      performer.group.scale.setScalar(size * accentScale * (0.70 + spread * 0.3) * (0.94 + appearance * 0.06))
       performer.group.rotation.set(pitch + drift * 0.13, yaw + detail * 0.18, roll + drift * 0.079)
       let foreground = performer.foreground
       if (city === 0 || city === 4) {
@@ -569,8 +481,8 @@ export function buildChoreography(rear: T.Scene, front: T.Scene) {
 
       for (const { material, opacity, transparent } of performer.materials) {
         // Keep original transparency for glass and make opaque forms settle into the scene.
-        material.transparent = transparent || appearance < 0.97
-        material.opacity = appearance >= 0.97 ? opacity : opacity * appearance
+        material.transparent = transparent || finishOpacity < 0.997
+        material.opacity = opacity * finishOpacity
       }
     }
   }
@@ -596,7 +508,7 @@ export function makeOrbits() {
   ]
   const materials: T.LineBasicMaterial[] = []
   specifications.forEach(([major, minor, angle, opacity], index) => {
-    const material = thread('#e4a1a5', opacity)
+    const material = thread('#e4a1a5', opacity * 0.86)
     materials.push(material)
     const ellipse = new T.EllipseCurve(0, 0, major, minor, 0.02 + index * 0.10, TAU - index * 0.055)
     const points = ellipse.getPoints(180).map((point, i) => new T.Vector3(point.x, point.y, Math.sin(i / 180 * TAU) * 0.24))

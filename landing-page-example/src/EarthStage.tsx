@@ -4,6 +4,7 @@ import type { RefObject } from 'react'
 import * as T from 'three'
 import { cities, locate } from './cities'
 import { addStudioLights, buildChoreography, makeOrbits, makeStars } from './choreography'
+import { createLandmarks } from './landmarks'
 import { cityOrientation, createPlanet, earthRadius, positionOnEarth } from './planet'
 
 type Props = {
@@ -71,6 +72,7 @@ export function EarthStage({ progress, reduced, navigate, stage }: Props) {
     let dirty = true
     const planet = createPlanet(earthScene, () => { dirty = true })
     const perform = buildChoreography(rearScene, frontScene)
+    const landmarks = createLandmarks(rearScene, frontScene, () => { dirty = true })
     const initial = locate(progress.get())
     let active = initial.city
     let phase = initial.phase
@@ -218,13 +220,14 @@ export function EarthStage({ progress, reduced, navigate, stage }: Props) {
       planet.paint(active, phase, lowMotion ? 0 : seconds, paletteResponse)
       orbitTint.lerp(tints[active], paletteResponse)
       orbits.materials.forEach((material) => material.color.copy(orbitTint))
-      orbits.group.rotation.z = lowMotion ? 0 : Math.sin(seconds * 0.099) * 0.050
+      orbits.group.rotation.z = lowMotion ? 0 : Math.sin(seconds * 0.111 + progress.get() * 1.28) * 0.054
       orbits.group.scale.setScalar(T.MathUtils.lerp(0.75, 1, T.MathUtils.clamp((aspect - 0.55) / 0.95, 0, 1)))
       for (const { key, rim } of studio) {
         key.color.lerp(keyTints[active], paletteResponse)
         rim.color.lerp(rimTints[active], paletteResponse)
       }
       perform(active, phase, seconds, dt, aspect, lowMotion)
+      landmarks.update(cities[active].name, phase, lowMotion, camera, width)
       placeMarkers()
       layers[0].render(rearScene, camera)
       layers[1].render(earthScene, camera)
@@ -254,6 +257,7 @@ export function EarthStage({ progress, reduced, navigate, stage }: Props) {
       handle.removeEventListener('pointercancel', endDrag)
       handle.removeEventListener('lostpointercapture', endDrag)
       planet.dispose()
+      landmarks.dispose()
       for (const scene of [rearScene, earthScene, frontScene]) disposeScene(scene)
       layers.forEach((layer) => layer.dispose())
     }

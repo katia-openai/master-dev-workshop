@@ -2,6 +2,7 @@ import * as T from 'three'
 import { cities } from './cities'
 
 export const earthRadius = 2.25
+export const atmosphereRadius = earthRadius * 1.048
 
 const vertex = `
   varying vec2 vUv;
@@ -130,9 +131,13 @@ export function createPlanet(scene: T.Scene, invalidate: () => void) {
     transparent: true,
     depthWrite: false,
   }))
-  atmosphere.scale.setScalar(1.048)
+  atmosphere.scale.setScalar(atmosphereRadius / earthRadius)
   scene.add(earth, atmosphere)
   const sunTarget = new T.Vector3()
+  const rimTarget = new T.Color()
+  const lightTarget = new T.Color()
+  const snowLight = new T.Color('#e7c4ca')
+  const snowRim = new T.Color('#c497c3')
 
   function paint(index: number, phase: number, seconds: number, response: number) {
     const color = palette[index]
@@ -141,11 +146,12 @@ export function createPlanet(scene: T.Scene, invalidate: () => void) {
     sunTarget.x += lightArc
     sunTarget.z += Math.sin(phase * Math.PI) * 0.10
     uniforms.uSun.value.lerp(sunTarget.normalize(), response).normalize()
-    uniforms.uRim.value.lerp(color.rim, response)
-    uniforms.uLight.value.lerp(color.light, response)
+    const snowfall = index === 3 ? T.MathUtils.smootherstep(phase, 0.32, 0.94) : 0
+    uniforms.uRim.value.lerp(rimTarget.copy(color.rim).lerp(snowRim, snowfall * 0.73), response)
+    uniforms.uLight.value.lerp(lightTarget.copy(color.light).lerp(snowLight, snowfall * 0.60), response)
     uniforms.uEarth.value.lerp(color.earth, response)
     uniforms.uExposure.value = T.MathUtils.lerp(uniforms.uExposure.value, color.exposure, response)
-    uniforms.uCloudCover.value = T.MathUtils.lerp(uniforms.uCloudCover.value, color.clouds, response)
+    uniforms.uCloudCover.value = T.MathUtils.lerp(uniforms.uCloudCover.value, color.clouds + snowfall * 0.15, response)
     uniforms.uNightPower.value = T.MathUtils.lerp(uniforms.uNightPower.value, color.night, response)
     uniforms.uTime.value = seconds
   }

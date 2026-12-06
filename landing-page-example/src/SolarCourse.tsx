@@ -1,6 +1,6 @@
-import { motion, useSpring, useTransform } from 'motion/react'
+import { motion, useTransform } from 'motion/react'
 import type { MotionValue } from 'motion/react'
-import { cities } from './cities'
+import { cities, cityLanding } from './cities'
 
 const width = 1000
 const height = 126
@@ -25,6 +25,20 @@ function traveledArc(t: number) {
   return `M ${start.x} ${start.y} Q ${x} ${y} ${point.x} ${point.y}`
 }
 
+const stops = [0, cityLanding(1), cityLanding(2), cityLanding(3), 1]
+const slopes = stops.slice(1).map((position, i) => (cities[i + 1].solar - cities[i].solar) / (position - stops[i]))
+const tangents = [slopes[0], ...slopes.slice(1).map((slope, i) => 2 / (1 / slopes[i] + 1 / slope)), slopes.at(-1)!]
+
+function solarPosition(progress: number) {
+  const i = stops.slice(1).findIndex((stop) => progress <= stop)
+  if (i < 0) return cities[cities.length - 1].solar
+  const span = stops[i + 1] - stops[i]
+  const t = (progress - stops[i]) / span
+  const u = 1 - t
+  return (1 + 2 * t) * u ** 2 * cities[i].solar + (3 - 2 * t) * t ** 2 * cities[i + 1].solar +
+    span * (u ** 2 * t * tangents[i] - t ** 2 * u * tangents[i + 1])
+}
+
 function SunGlyph({ kind }: { kind: 'rise' | 'zenith' | 'set' }) {
   if (kind === 'zenith') {
     return (
@@ -36,20 +50,21 @@ function SunGlyph({ kind }: { kind: 'rise' | 'zenith' | 'set' }) {
   }
   return (
     <svg className="sun-glyph" viewBox="0 0 36 36" aria-hidden="true">
-      <path d="M5 21h26M11 21a7 7 0 0 1 14 0M18 8v3m-8.5.5 2.2 2.2m14.8-2.2-2.2 2.2" />
-      {kind === 'set' && <path d="M10 25h16m-13 3h10" />}
+      {kind === 'rise' ? (
+        <path d="M4 24h28m-21 0a7 7 0 1 1 14 0M18 7v4M8.5 11l2.8 2.8m16.2-2.8-2.8 2.8M5 18l3 .7m23-.7-3 .7" />
+      ) : (
+        <path d="M4 20h28m-20.3 0a7.4 7.4 0 0 1 12.6 0M9 24h18m-15 4h12m-9 3h6" />
+      )}
     </svg>
   )
 }
 
-export function SolarCourse({ progress, active, navigate, reduced }: {
+export function SolarCourse({ progress, active, navigate }: {
   progress: MotionValue<number>
   active: number
   navigate: (index: number) => void
-  reduced: boolean
 }) {
-  const eased = useSpring(progress, { stiffness: 150, damping: 30, mass: 0.36 })
-  const t = useTransform(reduced ? progress : eased, [0, 0.214, 0.414, 0.614, 0.964, 1], [0.015, 0.25, 0.5, 0.75, 0.985, 1])
+  const t = useTransform(progress, solarPosition)
   const trail = useTransform(t, traveledArc)
   const left = useTransform(t, (value) => `${pointAt(value).x / width * 100}%`)
   const top = useTransform(t, (value) => `${pointAt(value).y / height * 100}%`)

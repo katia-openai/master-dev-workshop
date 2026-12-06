@@ -1,0 +1,7 @@
+Earth day, night, and cloud textures by Solar System Scope
+https://cdn.solarsystemscope.com/textures/
+
+Licensed under Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+
+The source images are unmodified. One Turning World applies lighting and color grading in the browser.

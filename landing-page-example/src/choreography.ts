@@ -79,7 +79,7 @@ function strip(length: number, width: number, turns: number, phase: number, rise
   return geometry
 }
 
-function leaves(seed: number, palette: string[], petals = false) {
+function leaves(seed: number, palette: string[], petals = false, count = petals ? 43 : 31) {
   const group = new T.Group()
   const random = randomFrom(seed)
   const materials = palette.map((color) => finish(color, 0.27, 0.39, 0.22))
@@ -93,7 +93,6 @@ function leaves(seed: number, palette: string[], petals = false) {
   for (let i = 0; i < 10; i++) faces.push(10, i, (i + 1) % 10)
   geometry.setIndex(faces)
   geometry.computeVertexNormals()
-  const count = petals ? 43 : 31
   const leaves: { object: T.Mesh; origin: T.Vector3; tilt: number; angle: number; size: number }[] = []
   for (let i = 0; i < count; i++) {
     const angle = i * 2.39996
@@ -343,6 +342,54 @@ function flurries(seed: number, polar: boolean, spread = 1) {
   return group
 }
 
+function polarVeil() {
+  const geometry = new T.PlaneGeometry(1, 1, 96, 9)
+  const material = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    uniforms: {
+      uTime: { value: 0 },
+      uStrength: { value: 0 },
+      uJade: { value: new T.Color('#82dbc8') },
+      uViolet: { value: new T.Color('#889ede') },
+    },
+    vertexShader: `
+      uniform float uTime;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        float x = position.x * 9.8;
+        float bend = sin(x * 0.66 + uTime * 0.23);
+        float rib = cos(x * 2.2 - uTime * 0.47);
+        float upper = 0.65 + 0.18 * sin(x * 1.35 + uTime * 0.3);
+        vec3 p = vec3(
+          x, 2.52 + bend * 0.32 + rib * 0.092 + uv.y * upper - abs(x) * 0.105,
+          -4.8 + bend * 0.49 + rib * 0.22
+        );
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uJade;
+      uniform vec3 uViolet;
+      uniform float uTime;
+      uniform float uStrength;
+      varying vec2 vUv;
+      void main() {
+        float sides = pow(sin(vUv.x * 3.14159), 1.6);
+        float base = smoothstep(0.0, 0.11, vUv.y) * exp(-vUv.y * 4.3);
+        float pleats = 0.47 + 0.22 * sin(vUv.x * 51.0 + vUv.y * 1.7 + uTime * 0.43)
+                      + 0.12 * sin(vUv.x * 134.0 - uTime * 0.22);
+        float color = 0.37 + 0.33 * sin(vUv.x * 7.5 + vUv.y * 3.5 + uTime * 0.29);
+        gl_FragColor = vec4(mix(uJade, uViolet, color), sides * base * pleats * uStrength);
+        #include <colorspace_fragment>
+      }
+    `,
+  })
+  return new T.Mesh(geometry, material)
+}
+
 type Pose = readonly [x: number, y: number, depth: number, scale: number, pitch: number, yaw: number, roll: number]
 type Performer = {
   group: T.Group
@@ -412,9 +459,15 @@ export function buildChoreography(rear: T.Scene, front: T.Scene) {
     ]),
   ]
 
+  const springPetals = [-1, 1].map((side, index) => {
+    const group = leaves(184 + index * 57, ['#e59aab', '#b86586', '#f1b2b9'], true, 17)
+    ensembles[0].rear.add(group)
+    return { group, side }
+  })
   const polarWind = flurries(660, true, 2.64)
   polarWind.position.set(0.18, 0.80, -4)
-  ensembles[4].rear.add(polarWind)
+  const aurora = polarVeil()
+  ensembles[4].rear.add(polarWind, aurora)
 
   let previousCity = -1
   return (city: number, phase: number, seconds: number, dt: number, aspect: number, reduced: boolean) => {
@@ -437,9 +490,19 @@ export function buildChoreography(rear: T.Scene, front: T.Scene) {
     const arrival = city === 0 ? 1 : T.MathUtils.smootherstep(phase, 0, 0.14)
     const departure = city === ensembles.length - 1 ? 1 : 1 - T.MathUtils.smootherstep(phase, 0.85, 0.985)
     const appearance = reduced ? 1 : arrival * departure
+    if (city === 0) {
+      for (const { group, side } of springPetals) {
+        group.position.set(side * (2.28 + spread * 0.92), side === 1 ? 2.47 : 1.97, -2.2)
+        group.scale.setScalar(0.51 * appearance)
+        animateDetail.get(group)?.(time * 0.89)
+      }
+    }
     if (city === 4) {
       polarWind.scale.setScalar(0.94 * (0.66 + spread * 0.34) * appearance)
       animateDetail.get(polarWind)?.(time * 0.75)
+      aurora.scale.x = 0.68 + 0.32 * spread
+      aurora.material.uniforms.uStrength.value = appearance * (0.30 + phase * 0.39)
+      aurora.material.uniforms.uTime.value = time
     }
 
     for (const performer of ensemble.performers) {

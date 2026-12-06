@@ -45,8 +45,8 @@ export default function App() {
       velocity.current = 0
       return
     }
-    // Share one damped playhead so the city, globe and landmarks cross boundaries together.
-    const dt = Math.min(delta / 1000, 0.026)
+    // The damped playhead crosses the concealed ends of each orbit before changing city.
+    const dt = Math.min(delta / 1000, 0.022)
     const response = 1 - Math.exp(-dt * 29)
     const distance = target - position
     const desired = Math.min(0.82, Math.max(-0.82, distance * 17))
